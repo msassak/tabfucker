@@ -74,6 +74,34 @@ export const groupDuplicates = (tabs, config = {}) => {
   return groups;
 };
 
+// Prefix put on the original tab's title while a dupe of it is open.
+export const ORIGINAL_PREFIX = "ORIGINAL · ";
+
+export const stripOriginalMark = (title = "") =>
+  title.startsWith(ORIGINAL_PREFIX) ? title.slice(ORIGINAL_PREFIX.length) : title;
+
+// Decide which tabs get the in-page warning and which get the ORIGINAL mark,
+// and which tabs that had them before should lose them.
+export const planPageMarks = (groups, prevOverlaid = [], prevMarked = []) => {
+  const show = [];
+  const mark = [];
+  for (const g of groups) {
+    mark.push(g.keep.id);
+    const label = ORIGINAL_PREFIX + (stripOriginalMark(g.keep.title) || tabUrl(g.keep));
+    for (const d of g.dupes) {
+      show.push({ tabId: d.id, key: g.key, label, sameWindow: d.windowId === g.keep.windowId });
+    }
+  }
+  const showIds = new Set(show.map((s) => s.tabId));
+  const markIds = new Set(mark);
+  return {
+    show,
+    mark,
+    hide: [...prevOverlaid].filter((id) => !showIds.has(id)),
+    unmark: [...prevMarked].filter((id) => !markIds.has(id)),
+  };
+};
+
 export const findDuplicateForTab = (tabId, groups) => {
   for (const group of groups) {
     if (group.dupes.some((t) => t.id === tabId)) {
