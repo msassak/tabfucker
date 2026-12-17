@@ -1,4 +1,11 @@
-import { groupDuplicates } from "./core.js";
+import { groupDuplicates, ORIGINAL_PREFIX, planPageMarks } from "./core.js";
+import {
+  hideDupeOverlay,
+  markOriginal,
+  ORIGINAL_ICON,
+  showDupeOverlay,
+  unmarkOriginal,
+} from "./overlay.js";
 
 const IDLE_ICON = {
   16: "icons/idle-16.png",
@@ -23,7 +30,41 @@ const loadConfig = async () => {
   }
 };
 
-const refreshAll = async (excludeTabId = null) => {
+// Run a function inside a tab's page. Fails quietly on pages Chrome won't let
+// extensions touch, discarded tabs, and tabs that closed mid-refresh.
+const inject = (tabId, func, args = []) =>
+  chrome.scripting.executeScript({ target: { tabId }, func, args }).catch(() => {});
+
+// Which tabs have the warning or the ORIGINAL mark. Kept in session storage so
+// a service-worker restart can still take them off later.
+const loadPageMarks = async () => {
+  const { overlaid = [], marked = [] } = await chrome.storage.session.get(["overlaid", "marked"]);
+  return { overlaid, marked };
+};
+
+const updatePages = async (groups) => {
+  const prev = await loadPageMarks();
+  const plan = planPageMarks(groups, prev.overlaid, prev.marked);
+  await chrome.storage.session.set({
+    overlaid: plan.show.map((s) => s.tabId),
+    marked: plan.mark,
+  });
+  await Promise.all([
+    ...plan.show.map((s) => inject(s.tabId, showDupeOverlay, [s.key, s.label, s.sameWindow])),
+    ...plan.hide.map((tabId) => inject(tabId, hideDupeOverlay)),
+    ...plan.mark.map((tabId) => inject(tabId, markOriginal, [ORIGINAL_PREFIX, ORIGINAL_ICON])),
+    ...plan.unmark.map((tabId) => inject(tabId, unmarkOriginal, [ORIGINAL_PREFIX])),
+  ]);
+};
+
+// Refreshes run one at a time so the saved marks never race each other.
+let refreshQueue = Promise.resolve();
+const refreshAll = (excludeTabId = null) => {
+  refreshQueue = refreshQueue.then(() => refresh(excludeTabId)).catch(() => {});
+  return refreshQueue;
+};
+
+const refresh = async (excludeTabId) => {
   const [config, allTabs] = await Promise.all([loadConfig(), chrome.tabs.query({})]);
   const tabs = excludeTabId == null ? allTabs : allTabs.filter((t) => t.id !== excludeTabId);
   const groups = groupDuplicates(tabs, config);
@@ -50,6 +91,8 @@ const refreshAll = async (excludeTabId = null) => {
       }
     }),
   );
+
+  await updatePages(groups);
 };
 
 chrome.runtime.onInstalled.addListener(() => refreshAll());

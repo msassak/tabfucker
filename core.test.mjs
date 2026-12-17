@@ -6,6 +6,9 @@ import {
   findDuplicateForTab,
   groupDuplicates,
   matchingTabsForDomain,
+  ORIGINAL_PREFIX,
+  planPageMarks,
+  stripOriginalMark,
   tabKey,
 } from "./core.js";
 
@@ -110,4 +113,40 @@ test("matchingTabsForDomain matches full vs base across windows and skips pinned
     matchingTabsForDomain(tabs, "github.example.org", { mode: "full", incognito: true }).map((t) => t.id),
     [7],
   );
+});
+
+test("stripOriginalMark removes only a leading ORIGINAL prefix", () => {
+  assert.equal(stripOriginalMark(`${ORIGINAL_PREFIX}Example Domain`), "Example Domain");
+  assert.equal(stripOriginalMark("Example Domain"), "Example Domain");
+  assert.equal(stripOriginalMark(`Re: ${ORIGINAL_PREFIX}x`), `Re: ${ORIGINAL_PREFIX}x`);
+  assert.equal(stripOriginalMark(undefined), "");
+});
+
+test("planPageMarks warns on dupes, marks originals, and clears tabs that stopped being either", () => {
+  const tabs = [
+    { id: 5, windowId: 1, url: "https://example.com/a", title: `${ORIGINAL_PREFIX}Page A` },
+    { id: 20, windowId: 1, url: "https://example.com/a", title: "Page A" },
+    { id: 30, windowId: 2, url: "https://example.com/a", title: "Page A" },
+    { id: 12, windowId: 1, url: "https://example.com/b", title: "Page B" },
+    { id: 40, windowId: 1, url: "https://example.com/c" },
+    { id: 41, windowId: 1, url: "https://example.com/c" },
+  ];
+  const groups = groupDuplicates(tabs, cfg);
+  const plan = planPageMarks(groups, [20, 99], [5, 77]);
+
+  assert.deepEqual(
+    plan.show.map((s) => [s.tabId, s.label, s.sameWindow]),
+    [
+      [20, `${ORIGINAL_PREFIX}Page A`, true],
+      [30, `${ORIGINAL_PREFIX}Page A`, false],
+      [41, `${ORIGINAL_PREFIX}https://example.com/c`, true],
+    ],
+  );
+  assert.equal(plan.show[0].key, "https://example.com/a");
+  assert.deepEqual(plan.mark, [5, 40]);
+  assert.deepEqual(plan.hide, [99]);
+  assert.deepEqual(plan.unmark, [77]);
+
+  const empty = planPageMarks([], [20, 30], [5]);
+  assert.deepEqual(empty, { show: [], mark: [], hide: [20, 30], unmark: [5] });
 });
