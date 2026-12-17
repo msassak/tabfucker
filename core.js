@@ -1,0 +1,137 @@
+const DEFAULT_RULE = Object.freeze({
+  ignore: false,
+  includeQuery: false,
+  includeHash: false,
+});
+
+export const resolveRule = (hostname, config = {}) => {
+  const base = { ...DEFAULT_RULE, ...(config.defaults || {}) };
+  const domains = config.domains || {};
+  const host = hostname.toLowerCase();
+
+  let bestKey = "";
+  for (const rawKey of Object.keys(domains)) {
+    const key = rawKey.toLowerCase();
+    if (host === key || host.endsWith("." + key)) {
+      if (key.length > bestKey.length) bestKey = rawKey;
+    }
+  }
+
+  return bestKey ? { ...base, ...domains[bestKey] } : base;
+};
+
+export const tabKey = (rawUrl, config = {}) => {
+  if (!rawUrl) return null;
+  let url;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+
+  const rule = resolveRule(url.hostname, config);
+  if (rule.ignore) return null;
+
+  let key = `${url.origin}${url.pathname}`;
+
+  if (Array.isArray(rule.includeQuery)) {
+    const kept = new URLSearchParams();
+    for (const name of rule.includeQuery) {
+      for (const val of url.searchParams.getAll(name)) kept.append(name, val);
+    }
+    const qs = kept.toString();
+    if (qs) key += `?${qs}`;
+  } else if (rule.includeQuery && url.search) {
+    key += url.search;
+  }
+
+  if (rule.includeHash && url.hash) {
+    key += url.hash;
+  }
+
+  return key;
+};
+
+export const tabUrl = (tab) => tab?.url || tab?.pendingUrl || "";
+
+export const groupDuplicates = (tabs, config = {}) => {
+  const byKey = new Map();
+  for (const tab of tabs) {
+    const key = tabKey(tabUrl(tab), config);
+    if (!key) continue;
+    const list = byKey.get(key);
+    if (list) list.push(tab);
+    else byKey.set(key, [tab]);
+  }
+
+  const groups = [];
+  for (const [key, list] of byKey.entries()) {
+    if (list.length < 2) continue;
+    const sorted = [...list].sort((a, b) => a.id - b.id);
+    groups.push({ key, keep: sorted[0], dupes: sorted.slice(1) });
+  }
+  return groups;
+};
+
+export const findDuplicateForTab = (tabId, groups) => {
+  for (const group of groups) {
+    if (group.dupes.some((t) => t.id === tabId)) {
+      return { isDuplicate: true, original: group.keep, group };
+    }
+  }
+  return { isDuplicate: false, original: null, group: null };
+};
+
+// shortcut: small 2-part TLD list instead of full PSL, upgrade if exotic multi-part TLDs matter
+const COMPOUND_TLDS = new Set([
+  "co.uk", "org.uk", "ac.uk", "gov.uk",
+  "com.au", "net.au", "org.au",
+  "co.nz", "co.jp", "com.br", "com.mx", "co.in", "co.za",
+]);
+
+const IPV4_RE = /^\d+(?:\.\d+){3}$/;
+
+export const tabHostname = (rawUrl) => {
+  if (!rawUrl) return null;
+  let url;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  return url.hostname.toLowerCase();
+};
+
+export const baseDomain = (hostname) => {
+  const host = hostname.toLowerCase();
+  if (!host.includes(".") || host.includes(":") || IPV4_RE.test(host)) return host;
+  const parts = host.split(".");
+  if (parts.length <= 2) return host;
+  const lastTwo = parts.slice(-2).join(".");
+  if (COMPOUND_TLDS.has(lastTwo) && parts.length >= 3) {
+    return parts.slice(-3).join(".");
+  }
+  return lastTwo;
+};
+
+export const domainScopes = (rawUrl) => {
+  const full = tabHostname(rawUrl);
+  if (!full) return null;
+  const base = baseDomain(full);
+  return { full, base, hasSubdomain: full !== base };
+};
+
+export const matchingTabsForDomain = (tabs, key, { mode = "full", incognito = false } = {}) => {
+  const needle = key.toLowerCase();
+  const suffix = "." + needle;
+  return tabs.filter((tab) => {
+    if (tab.id == null || tab.pinned) return false;
+    if (tab.groupId != null && tab.groupId !== -1) return false;
+    if (Boolean(tab.incognito) !== Boolean(incognito)) return false;
+    const host = tabHostname(tabUrl(tab));
+    if (!host) return false;
+    return mode === "base" ? host === needle || host.endsWith(suffix) : host === needle;
+  });
+};

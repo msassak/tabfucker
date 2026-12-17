@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>tabfucker</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 12px;
+      width: 360px;
+      font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #111216;
+      color: #e5e7eb;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #1f2937;
+      color: #9ca3af;
+    }
+    .pill.angry {
+      background: #7f1d1d;
+      color: #fecaca;
+      box-shadow: 0 0 10px rgba(239, 68, 68, 0.55);
+    }
+    .card {
+      border: 1px solid #991b1b;
+      background: rgba(127, 29, 29, 0.25);
+      border-radius: 8px;
+      padding: 10px;
+      margin-bottom: 10px;
+    }
+    .card-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #fca5a5;
+      margin-bottom: 4px;
+    }
+    .tab-title {
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tab-url {
+      font-size: 11px;
+      color: #9ca3af;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 8px;
+    }
+    button {
+      width: 100%;
+      border: 0;
+      border-radius: 6px;
+      padding: 8px 10px;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      transition: filter 0.12s ease;
+    }
+    button:hover:not(:disabled) { filter: brightness(1.1); }
+    button:disabled { opacity: 0.45; cursor: default; }
+    .btn-danger {
+      background: #dc2626;
+      color: #fff;
+    }
+    .btn-secondary {
+      background: #1f2937;
+      color: #e5e7eb;
+      border: 1px solid #374151;
+    }
+    #all-list {
+      margin-top: 10px;
+      max-height: 300px;
+      overflow-y: auto;
+      display: none;
+    }
+    #all-list.open { display: block; }
+    .group {
+      border: 1px solid #262934;
+      background: #171920;
+      border-radius: 6px;
+      padding: 8px;
+      margin-bottom: 8px;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 0;
+    }
+    .row-text {
+      min-width: 0;
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: 12px;
+    }
+    .tag {
+      flex: none;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .tag-keep { background: #14532d; color: #bbf7d0; }
+    .tag-close { background: #7f1d1d; color: #fecaca; }
+    .tag-win { background: #1e3a8a; color: #bfdbfe; }
+    .confirm-wrap { margin-top: 8px; }
+    #group-section { margin-top: 10px; }
+    .section-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #9ca3af;
+      margin-bottom: 6px;
+    }
+    .segmented {
+      display: flex;
+      gap: 4px;
+      padding: 3px;
+      background: #171920;
+      border: 1px solid #262934;
+      border-radius: 7px;
+      margin-bottom: 8px;
+    }
+    .segmented button {
+      flex: 1;
+      min-width: 0;
+      padding: 5px 8px;
+      font-size: 12px;
+      background: transparent;
+      color: #9ca3af;
+      border-radius: 5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .segmented button.active {
+      background: #2563eb;
+      color: #fff;
+    }
+    #group-list {
+      max-height: 240px;
+      overflow-y: auto;
+    }
+    .btn-primary {
+      background: #2563eb;
+      color: #fff;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>tabfucker</h1>
+    <span id="status" class="pill">…</span>
+  </header>
+
+  <section id="dupe-card" class="card" hidden>
+    <div class="card-label">Duplicate of existing tab</div>
+    <div id="orig-title" class="tab-title"></div>
+    <div id="orig-url" class="tab-url"></div>
+    <button id="btn-jump" class="btn-danger">Close this dupe &amp; jump to original</button>
+  </section>
+
+  <button id="btn-fuck-all" class="btn-secondary">Fuck all the tabs</button>
+
+  <section id="all-list"></section>
+
+  <section id="group-section" hidden>
+    <div class="section-label">Make a group</div>
+    <div id="group-toggle" class="segmented"></div>
+    <div id="group-list"></div>
+    <div class="confirm-wrap">
+      <button id="btn-group-confirm" class="btn-primary"></button>
+    </div>
+  </section>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
