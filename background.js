@@ -1,4 +1,4 @@
-import { groupDuplicates } from "./core.js";
+import { diffIconStates } from "./core.js";
 
 const IDLE_ICON = {
   16: "icons/idle-16.png",
@@ -23,25 +23,24 @@ const loadConfig = async () => {
   }
 };
 
-const refreshAll = async (excludeTabId = null) => {
-  const [config, allTabs] = await Promise.all([loadConfig(), chrome.tabs.query({})]);
-  const tabs = excludeTabId == null ? allTabs : allTabs.filter((t) => t.id !== excludeTabId);
-  const groups = groupDuplicates(tabs, config);
+let cachedConfig = null;
+let tabsById = null;
+let appliedState = new Map();
+let eventEpoch = 0;
 
-  const dupeIds = new Set();
-  for (const g of groups) {
-    for (const t of g.dupes) dupeIds.add(t.id);
-  }
+let syncing = false;
+let syncAgain = false;
+let pendingForceIds = new Set();
+let pendingExcludeIds = new Set();
 
-  await Promise.all(
-    tabs.map(async (tab) => {
-      if (tab.id == null) return;
-      const isDupe = dupeIds.has(tab.id);
+const applyUpdates = (updates) =>
+  Promise.all(
+    updates.map(async ({ tabId, isDupe }) => {
       try {
         await Promise.all([
-          chrome.action.setIcon({ tabId: tab.id, path: isDupe ? ANGRY_ICON : IDLE_ICON }),
+          chrome.action.setIcon({ tabId, path: isDupe ? ANGRY_ICON : IDLE_ICON }),
           chrome.action.setTitle({
-            tabId: tab.id,
+            tabId,
             title: isDupe ? "tabfucker: duplicate tab!" : "tabfucker",
           }),
         ]);
@@ -50,15 +49,110 @@ const refreshAll = async (excludeTabId = null) => {
       }
     }),
   );
+
+const applyFast = (forceTabIds = []) => {
+  if (!tabsById || !cachedConfig) return false;
+  const { nextState, updates } = diffIconStates(
+    [...tabsById.values()],
+    appliedState,
+    cachedConfig,
+    new Set(forceTabIds),
+  );
+  appliedState = nextState;
+  if (updates.length > 0) applyUpdates(updates);
+  return true;
 };
 
-chrome.runtime.onInstalled.addListener(() => refreshAll());
-chrome.runtime.onStartup.addListener(() => refreshAll());
-chrome.tabs.onCreated.addListener(() => refreshAll());
-chrome.tabs.onActivated.addListener(() => refreshAll());
-chrome.tabs.onRemoved.addListener((tabId) => refreshAll(tabId));
-chrome.tabs.onUpdated.addListener((_tabId, changeInfo) => {
-  if (changeInfo.url || changeInfo.status === "complete") refreshAll();
+const runSync = async () => {
+  syncing = true;
+  try {
+    do {
+      syncAgain = false;
+      const startEpoch = eventEpoch;
+      const forceIds = pendingForceIds;
+      const excludeIds = pendingExcludeIds;
+      pendingForceIds = new Set();
+      pendingExcludeIds = new Set();
+
+      const [config, allTabs] = await Promise.all([loadConfig(), chrome.tabs.query({})]);
+      if (eventEpoch !== startEpoch) {
+        for (const id of forceIds) pendingForceIds.add(id);
+        for (const id of excludeIds) pendingExcludeIds.add(id);
+        syncAgain = true;
+        continue;
+      }
+
+      const tabs = excludeIds.size === 0
+        ? allTabs
+        : allTabs.filter((t) => !excludeIds.has(t.id));
+
+      cachedConfig = config;
+      tabsById = new Map(tabs.filter((t) => t.id != null).map((t) => [t.id, t]));
+
+      const { nextState, updates } = diffIconStates(tabs, appliedState, config, forceIds);
+      appliedState = nextState;
+      if (updates.length > 0) await applyUpdates(updates);
+    } while (syncAgain);
+  } finally {
+    syncing = false;
+  }
+};
+
+const scheduleSync = ({ forceTabIds = [], excludeTabId = null, resetState = false } = {}) => {
+  if (resetState) appliedState = new Map();
+  for (const id of forceTabIds) {
+    if (id != null) pendingForceIds.add(id);
+  }
+  if (excludeTabId != null) pendingExcludeIds.add(excludeTabId);
+
+  if (syncing) {
+    syncAgain = true;
+    return;
+  }
+  runSync();
+};
+
+chrome.runtime.onInstalled.addListener(() => scheduleSync({ resetState: true }));
+chrome.runtime.onStartup.addListener(() => scheduleSync({ resetState: true }));
+chrome.tabs.onActivated.addListener(() => scheduleSync());
+
+chrome.tabs.onCreated.addListener((tab) => {
+  if (tab.id != null && tabsById) {
+    tabsById.set(tab.id, tab);
+    eventEpoch++;
+  }
+  const fastApplied = tab.id != null && applyFast([tab.id]);
+  scheduleSync({ forceTabIds: fastApplied ? [] : [tab.id] });
+});
+
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  if (!changeInfo.url && changeInfo.status !== "loading" && changeInfo.status !== "complete") {
+    return;
+  }
+  if (tabsById && tab) {
+    tabsById.set(tabId, tab);
+    eventEpoch++;
+  }
+  const fastApplied = applyFast([tabId]);
+  scheduleSync({ forceTabIds: fastApplied ? [] : [tabId] });
+});
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  if (tabsById) {
+    tabsById.delete(tabId);
+    eventEpoch++;
+    applyFast();
+  }
+  scheduleSync({ excludeTabId: tabId });
+});
+
+chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
+  if (tabsById) {
+    tabsById.delete(removedTabId);
+    eventEpoch++;
+  }
+  appliedState.delete(removedTabId);
+  scheduleSync({ forceTabIds: [addedTabId], excludeTabId: removedTabId });
 });
 
 // Run tab switch/close and tab grouping in the service worker so popup blur cannot abort them.
