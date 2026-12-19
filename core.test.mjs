@@ -7,6 +7,7 @@ import {
   findDuplicateForTab,
   groupDuplicates,
   matchingTabsForDomain,
+  matchPathKey,
   parseGoogleDocsPath,
   tabKey,
 } from "./core.js";
@@ -229,5 +230,84 @@ test("groupDuplicates detects duplicate Google Docs tabs across url variants", (
       { keep: 10, dupes: [25] },
       { keep: 30, dupes: [40] },
     ],
+  );
+});
+
+test("matchPathKey supports single/array patterns, capture groups, pattern isolation, and invalid regexes", () => {
+  assert.equal(
+    matchPathKey("/msassak/tabfucker/pull/5/changes", "^/[^/]+/[^/]+/pull/\\d+"),
+    "/msassak/tabfucker/pull/5",
+  );
+  assert.equal(matchPathKey("/msassak/tabfucker/settings", "^/[^/]+/[^/]+/pull/\\d+"), null);
+
+  // Capture groups skip middle segments and isolate distinct patterns
+  const patterns = [
+    "^/([^/]+)/(?:u/\\d+/)?items/(\\d+)",
+    "^/([^/]+)/(?:u/\\d+/)?tasks/(\\d+)",
+  ];
+  assert.equal(
+    matchPathKey("/acme/u/0/items/42/edit", patterns),
+    matchPathKey("/acme/items/42/view", patterns),
+  );
+  assert.notEqual(
+    matchPathKey("/acme/items/42", patterns),
+    matchPathKey("/acme/tasks/42", patterns),
+  );
+  assert.notEqual(
+    matchPathKey("/acme/items/42", patterns),
+    matchPathKey("/other/items/42", patterns),
+  );
+
+  // Invalid regex is skipped instead of throwing
+  assert.equal(
+    matchPathKey("/msassak/tabfucker/pull/5/changes", ["[invalid", "^/[^/]+/[^/]+/pull/\\d+"]),
+    "/msassak/tabfucker/pull/5",
+  );
+});
+
+test("tabKey and groupDuplicates match GitHub PR and issue subpaths via default config", () => {
+  const tmplCfg = JSON.parse(readFileSync(new URL("./config.json.tmpl", import.meta.url), "utf8"));
+
+  assert.equal(
+    tabKey("https://github.com/msassak/tabfucker/pull/5", tmplCfg),
+    "https://github.com/msassak/tabfucker/pull/5",
+  );
+  assert.equal(
+    tabKey("https://github.com/msassak/tabfucker/pull/5/changes", tmplCfg),
+    "https://github.com/msassak/tabfucker/pull/5",
+  );
+  assert.equal(
+    tabKey("https://github.com/msassak/tabfucker/pull/5/files?w=1#diff-1", tmplCfg),
+    "https://github.com/msassak/tabfucker/pull/5",
+  );
+  assert.notEqual(
+    tabKey("https://github.com/msassak/tabfucker/pull/5", tmplCfg),
+    tabKey("https://github.com/msassak/tabfucker/pull/50", tmplCfg),
+  );
+  assert.notEqual(
+    tabKey("https://github.com/msassak/tabfucker/pull/5", tmplCfg),
+    tabKey("https://github.com/other/repo/pull/5", tmplCfg),
+  );
+  assert.notEqual(
+    tabKey("https://github.com/msassak/tabfucker/pull/5", tmplCfg),
+    tabKey("https://github.com/msassak/tabfucker/issues/5", tmplCfg),
+  );
+  assert.notEqual(
+    tabKey("https://github.com/msassak/tabfucker/blob/main/core.js", tmplCfg),
+    tabKey("https://github.com/msassak/tabfucker/blob/main/popup.js", tmplCfg),
+  );
+
+  const tabs = [
+    { id: 1, windowId: 1, url: "https://github.com/msassak/tabfucker/pull/5" },
+    { id: 2, windowId: 2, url: "https://github.com/msassak/tabfucker/pull/5/changes" },
+    { id: 3, windowId: 1, url: "https://github.com/msassak/tabfucker/pull/5/checks" },
+    { id: 4, windowId: 1, url: "https://github.com/msassak/tabfucker/pull/6" },
+  ];
+  const groups = groupDuplicates(tabs, tmplCfg);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].keep.id, 1);
+  assert.deepEqual(
+    groups[0].dupes.map((t) => t.id),
+    [2, 3],
   );
 });
