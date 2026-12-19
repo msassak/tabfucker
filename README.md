@@ -4,6 +4,8 @@
 
 ## Rationale
 
+Why does tabfucker exist? Why is it so hard to make a duplicate tab detector that doesn't request every single permission in Chrome and include 11,000 useless features? The answer: it isn't. Enter tabfucker. Tabfucker is happy when you have no dupes. He gets angry when he detects a duplicate tab. He allows you to fuck the duplicate tab, or fuck all the duplicate tabs across all of your windows. When he's happy he also lets you group related tabs by domain. Tabfucker is actually a nice guy. Just gets angry sometimes. Tabfucker saves no state and requests only two permissions: tabs and tabGroups, so he can find the tabs that need fucking. You can trust tabfucker because you can read all of the code in 2 minutes and you control when tabfucker is updated. I cannot fucking believe this feature does not exist in Chrome yet, but at least I can use Neon to vibe code it. (ty sergey)
+
 ## Installation
 
 ```
@@ -15,3 +17,16 @@ cp config.json.tmpl config.json
 Now open chrome go to chrome://extensions -> Load unpacked -> select tabfucker directory, enjoy.
 
 ## Features
+
+- Finds and fucks duplicate tabs
+- Groups ungrouped, unpinned tabs across windows
+- Per-domain matching rules in `config.json`, plus Google Docs URL normalization
+
+## Config
+
+Copy `config.json.tmpl` to `config.json`. Top-level keys are `defaults` and `domains` (domain entries match exact host and subdomains; most specific wins):
+
+- `ignore` (`bool`, default `false`): exclude domain from duplicate detection.
+- `includeQuery` (`bool | string[]`, default `false`): keep full query string (`true`) or only listed params (e.g. `["v"]`).
+- `includeHash` (`bool`, default `false`): include `#hash` in the tab key.
+- `matchPath` (`string | string[]`, default `null`): regex(es) matched against the URL path (first match wins). Uses the full match when there are no capture groups, or the captured groups when present.
