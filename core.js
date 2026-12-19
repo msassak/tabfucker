@@ -2,6 +2,7 @@ const DEFAULT_RULE = Object.freeze({
   ignore: false,
   includeQuery: false,
   includeHash: false,
+  matchPath: null,
 });
 
 export const resolveRule = (hostname, config = {}) => {
@@ -76,7 +77,40 @@ export const parseGoogleDocsPath = (pathname) => {
   return { app, published, id };
 };
 
-const canonicalPathname = (url) => {
+const compilePattern = (pattern) => {
+  if (typeof pattern !== "string") return null;
+  try {
+    return new RegExp(pattern);
+  } catch {
+    return null;
+  }
+};
+
+export const matchPathKey = (pathname, matchPath) => {
+  const patterns = typeof matchPath === "string"
+    ? [matchPath]
+    : Array.isArray(matchPath)
+      ? matchPath
+      : [];
+
+  for (let i = 0; i < patterns.length; i++) {
+    const re = compilePattern(patterns[i]);
+    if (!re) continue;
+    const match = pathname.match(re);
+    if (!match) continue;
+    if (match.length === 1) return match[0];
+    const groups = match.slice(1).map((g) => g ?? "");
+    return `::match[${i}]:${JSON.stringify(groups)}`;
+  }
+
+  return null;
+};
+
+const canonicalPathname = (url, rule) => {
+  if (rule.matchPath) {
+    const matched = matchPathKey(url.pathname, rule.matchPath);
+    if (matched !== null) return matched;
+  }
   if (url.hostname.toLowerCase() === "docs.google.com") {
     const doc = parseGoogleDocsPath(url.pathname);
     if (doc) {
@@ -101,7 +135,7 @@ export const tabKey = (rawUrl, config = {}) => {
   const rule = resolveRule(url.hostname, config);
   if (rule.ignore) return null;
 
-  let key = `${url.origin}${canonicalPathname(url)}`;
+  let key = `${url.origin}${canonicalPathname(url, rule)}`;
 
   if (Array.isArray(rule.includeQuery)) {
     const kept = new URLSearchParams();

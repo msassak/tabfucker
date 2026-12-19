@@ -5,6 +5,12 @@
   },
   "domains": {
     "youtube.com": { "includeQuery": ["v"] },
-    "search.brave.com": { "includeQuery": ["q"] }
+    "search.brave.com": { "includeQuery": ["q"] },
+    "github.com": {
+      "matchPath": [
+        "^/[^/]+/[^/]+/pull/\\d+",
+        "^/[^/]+/[^/]+/issues/\\d+"
+      ]
+    }
   }
 }
