@@ -31,5 +31,6 @@ Copy `config.json.tmpl` to `config.json`. Top-level keys are `defaults` and `dom
 - `includeQuery` (`bool | string[]`, default `false`): keep full query string (`true`) or only listed params (e.g. `["v"]`).
 - `includeHash` (`bool`, default `false`): include `#hash` in the tab key.
 - `matchPath` (`string | string[]`, default `null`): regex(es) matched against the URL path (first match wins). Uses the full match when there are no capture groups, or the captured groups when present.
+- `normalizeGoogleDocs` (`bool`, default `true`): normalize `docs.google.com` URLs across account prefixes (`/u/0/`, `/a/<domain>/`) and view/edit suffixes.
 
 Changes to `config.json` take effect immediately.
