@@ -210,6 +210,21 @@ test("tabKey canonicalizes docs.google.com URLs and respects config overrides", 
     tabKey("https://docs.google.com/document/d/1AbC/edit?tab=t.0", perTabCfg),
     tabKey("https://docs.google.com/document/d/1AbC/edit?tab=t.1", perTabCfg),
   );
+
+  // normalizeGoogleDocs can be disabled via defaults or per-domain rule
+  for (const disabledCfg of [
+    { defaults: { normalizeGoogleDocs: false } },
+    { domains: { "docs.google.com": { normalizeGoogleDocs: false } } },
+  ]) {
+    assert.equal(
+      tabKey("https://docs.google.com/document/u/0/d/1AbC/edit", disabledCfg),
+      "https://docs.google.com/document/u/0/d/1AbC/edit",
+    );
+    assert.notEqual(
+      tabKey("https://docs.google.com/document/u/0/d/1AbC/edit", disabledCfg),
+      tabKey("https://docs.google.com/document/d/1AbC/view", disabledCfg),
+    );
+  }
 });
 
 test("groupDuplicates detects duplicate Google Docs tabs across url variants", () => {

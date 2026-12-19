@@ -3,6 +3,7 @@ const DEFAULT_RULE = Object.freeze({
   includeQuery: false,
   includeHash: false,
   matchPath: null,
+  normalizeGoogleDocs: true,
 });
 
 export const resolveRule = (hostname, config = {}) => {
@@ -111,7 +112,7 @@ const canonicalPathname = (url, rule) => {
     const matched = matchPathKey(url.pathname, rule.matchPath);
     if (matched !== null) return matched;
   }
-  if (url.hostname.toLowerCase() === "docs.google.com") {
+  if (rule.normalizeGoogleDocs && url.hostname.toLowerCase() === "docs.google.com") {
     const doc = parseGoogleDocsPath(url.pathname);
     if (doc) {
       return doc.published
