@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -6,6 +7,7 @@ import {
   findDuplicateForTab,
   groupDuplicates,
   matchingTabsForDomain,
+  parseGoogleDocsPath,
   tabKey,
 } from "./core.js";
 
@@ -13,7 +15,7 @@ const cfg = {
   defaults: { includeQuery: false, includeHash: false },
   domains: {
     "youtube.com": { includeQuery: ["v"] },
-    "docs.google.com": { ignore: true },
+    "ignored.example.com": { ignore: true },
     "spa.example.com": { includeHash: true },
     "search.example.com": { includeQuery: true },
   },
@@ -28,7 +30,7 @@ test("tabKey strips query and hash by default", () => {
 });
 
 test("per-domain overrides: ignore, includeQuery list/bool, includeHash, subdomains", () => {
-  assert.equal(tabKey("https://docs.google.com/document/d/1", cfg), null);
+  assert.equal(tabKey("https://ignored.example.com/page/1", cfg), null);
   assert.equal(
     tabKey("https://www.youtube.com/watch?v=abc&t=42", cfg),
     "https://www.youtube.com/watch?v=abc",
@@ -109,5 +111,123 @@ test("matchingTabsForDomain matches full vs base across windows and skips pinned
   assert.deepEqual(
     matchingTabsForDomain(tabs, "github.example.org", { mode: "full", incognito: true }).map((t) => t.id),
     [7],
+  );
+});
+
+test("parseGoogleDocsPath parses resource and published URLs and rejects non-view/non-doc paths", () => {
+  assert.deepEqual(parseGoogleDocsPath("/document/d/1AbC_dEf-123/edit"), {
+    app: "document",
+    published: false,
+    id: "1AbC_dEf-123",
+  });
+  assert.deepEqual(parseGoogleDocsPath("/document/u/0/d/1AbC_dEf-123/view"), {
+    app: "document",
+    published: false,
+    id: "1AbC_dEf-123",
+  });
+  assert.deepEqual(parseGoogleDocsPath("/a/example.com/spreadsheets/u/2/d/1XyZ/preview"), {
+    app: "spreadsheets",
+    published: false,
+    id: "1XyZ",
+  });
+  assert.deepEqual(parseGoogleDocsPath("/presentation/d/1Deck/present"), {
+    app: "presentation",
+    published: false,
+    id: "1Deck",
+  });
+  assert.deepEqual(parseGoogleDocsPath("/drawings/d/1Draw"), {
+    app: "drawings",
+    published: false,
+    id: "1Draw",
+  });
+  assert.deepEqual(parseGoogleDocsPath("/forms/u/1/d/e/1FAIpQLSe/viewform"), {
+    app: "forms",
+    published: true,
+    id: "1FAIpQLSe",
+  });
+  assert.deepEqual(parseGoogleDocsPath("/document/d/e/2PACX-abc/pub"), {
+    app: "document",
+    published: true,
+    id: "2PACX-abc",
+  });
+
+  assert.equal(parseGoogleDocsPath("/document/d/1AbC/copy"), null);
+  assert.equal(parseGoogleDocsPath("/document/d/1AbC/export"), null);
+  assert.equal(parseGoogleDocsPath("/document/d/1AbC/edit/extra"), null);
+  assert.equal(parseGoogleDocsPath("/document/d/e"), null);
+  assert.equal(parseGoogleDocsPath("/document/u/0/"), null);
+  assert.equal(parseGoogleDocsPath("/document/create"), null);
+  assert.equal(parseGoogleDocsPath("/unknown/d/1AbC/edit"), null);
+});
+
+test("tabKey canonicalizes docs.google.com URLs and respects config overrides", () => {
+  const tmplCfg = JSON.parse(readFileSync(new URL("./config.json.tmpl", import.meta.url), "utf8"));
+
+  const variants = [
+    "https://docs.google.com/document/d/1AbC/edit",
+    "https://docs.google.com/document/d/1AbC/edit?usp=sharing#heading=h.1",
+    "https://docs.google.com/document/u/0/d/1AbC/edit?tab=t.0",
+    "https://docs.google.com/document/u/1/d/1AbC/view",
+    "https://docs.google.com/a/example.com/document/d/1AbC/preview",
+    "https://docs.google.com/document/d/1AbC/",
+    "https://docs.google.com/document/d/1AbC",
+  ];
+  for (const url of variants) {
+    assert.equal(tabKey(url, tmplCfg), "https://docs.google.com/document/d/1AbC");
+  }
+
+  assert.notEqual(
+    tabKey("https://docs.google.com/document/d/1AbC/edit", tmplCfg),
+    tabKey("https://docs.google.com/document/d/1abc/edit", tmplCfg),
+  );
+  assert.notEqual(
+    tabKey("https://docs.google.com/document/d/1AbC/edit", tmplCfg),
+    tabKey("https://docs.google.com/spreadsheets/d/1AbC/edit", tmplCfg),
+  );
+  assert.notEqual(
+    tabKey("https://docs.google.com/document/d/1AbC/edit", tmplCfg),
+    tabKey("https://docs.google.com/document/d/1AbC/copy", tmplCfg),
+  );
+  assert.equal(
+    tabKey("https://docs.google.com/forms/u/0/d/e/1FAIpQL/viewform", tmplCfg),
+    tabKey("https://docs.google.com/forms/d/e/1FAIpQL/viewform", tmplCfg),
+  );
+
+  // Explicit user overrides still work on docs.google.com
+  assert.equal(
+    tabKey("https://docs.google.com/document/d/1AbC/edit", {
+      domains: { "docs.google.com": { ignore: true } },
+    }),
+    null,
+  );
+  const perTabCfg = { domains: { "docs.google.com": { includeQuery: ["tab"] } } };
+  assert.equal(
+    tabKey("https://docs.google.com/document/u/0/d/1AbC/edit?tab=t.0", perTabCfg),
+    tabKey("https://docs.google.com/document/d/1AbC/edit?tab=t.0", perTabCfg),
+  );
+  assert.notEqual(
+    tabKey("https://docs.google.com/document/d/1AbC/edit?tab=t.0", perTabCfg),
+    tabKey("https://docs.google.com/document/d/1AbC/edit?tab=t.1", perTabCfg),
+  );
+});
+
+test("groupDuplicates detects duplicate Google Docs tabs across url variants", () => {
+  const tmplCfg = JSON.parse(readFileSync(new URL("./config.json.tmpl", import.meta.url), "utf8"));
+  const tabs = [
+    { id: 10, windowId: 1, url: "https://docs.google.com/document/u/0/d/1DocA/edit?usp=sharing" },
+    { id: 25, windowId: 2, url: "https://docs.google.com/document/d/1DocA/view#heading=h.abc" },
+    { id: 30, windowId: 1, url: "https://docs.google.com/spreadsheets/d/1SheetA/edit#gid=0" },
+    { id: 40, windowId: 2, url: "https://docs.google.com/spreadsheets/u/1/d/1SheetA/edit?gid=99#gid=99" },
+    { id: 50, windowId: 1, url: "https://docs.google.com/document/d/1DocB/edit" },
+  ];
+
+  const groups = groupDuplicates(tabs, tmplCfg);
+  assert.equal(groups.length, 2);
+  assert.deepEqual(
+    groups.map((g) => ({ keep: g.keep.id, dupes: g.dupes.map((d) => d.id) })),
+    [
+      { keep: 10, dupes: [25] },
+      { keep: 30, dupes: [40] },
+    ],
   );
 });
