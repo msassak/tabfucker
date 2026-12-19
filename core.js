@@ -186,6 +186,26 @@ export const findDuplicateForTab = (tabId, groups) => {
   return { isDuplicate: false, original: null, group: null };
 };
 
+export const diffIconStates = (tabs, prevState = new Map(), config = {}, forceTabIds = new Set()) => {
+  const groups = groupDuplicates(tabs, config);
+  const dupeIds = new Set();
+  for (const g of groups) {
+    for (const t of g.dupes) dupeIds.add(t.id);
+  }
+
+  const nextState = new Map();
+  const updates = [];
+  for (const tab of tabs) {
+    if (tab.id == null) continue;
+    const isDupe = dupeIds.has(tab.id);
+    nextState.set(tab.id, isDupe);
+    if (forceTabIds.has(tab.id) || prevState.get(tab.id) !== isDupe) {
+      updates.push({ tabId: tab.id, isDupe });
+    }
+  }
+  return { nextState, updates };
+};
+
 // shortcut: small 2-part TLD list instead of full PSL, upgrade if exotic multi-part TLDs matter
 const COMPOUND_TLDS = new Set([
   "co.uk", "org.uk", "ac.uk", "gov.uk",

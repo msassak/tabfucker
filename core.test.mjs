@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   baseDomain,
+  diffIconStates,
   domainScopes,
   findDuplicateForTab,
   groupDuplicates,
@@ -325,4 +326,34 @@ test("tabKey and groupDuplicates match GitHub PR and issue subpaths via default 
     groups[0].dupes.map((t) => t.id),
     [2, 3],
   );
+});
+
+test("diffIconStates emits only changed or forced tabs and drops closed tabs", () => {
+  const tab1 = { id: 1, url: "https://example.com/a" };
+  const tab2 = { id: 2, url: "https://example.com/b" };
+  const tab3 = { id: 3, pendingUrl: "https://example.com/a" };
+
+  // Initial pass updates all tabs
+  const s1 = diffIconStates([tab1, tab2], new Map(), cfg);
+  assert.deepEqual(s1.updates, [
+    { tabId: 1, isDupe: false },
+    { tabId: 2, isDupe: false },
+  ]);
+
+  // No-op pass emits nothing
+  const s2 = diffIconStates([tab1, tab2], s1.nextState, cfg);
+  assert.deepEqual(s2.updates, []);
+
+  // New duplicate tab emits only the new tab
+  const s3 = diffIconStates([tab1, tab2, tab3], s2.nextState, cfg);
+  assert.deepEqual(s3.updates, [{ tabId: 3, isDupe: true }]);
+
+  // Forced tab emits even when isDupe is unchanged (e.g. navigation commit icon reset)
+  const s4 = diffIconStates([tab1, tab2, tab3], s3.nextState, cfg, new Set([3]));
+  assert.deepEqual(s4.updates, [{ tabId: 3, isDupe: true }]);
+
+  // Closing the original promotes tab 3 to non-dupe and drops tab 1 from nextState
+  const s5 = diffIconStates([tab2, tab3], s4.nextState, cfg);
+  assert.deepEqual(s5.updates, [{ tabId: 3, isDupe: false }]);
+  assert.equal(s5.nextState.has(1), false);
 });
