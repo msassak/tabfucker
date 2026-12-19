@@ -20,6 +20,74 @@ export const resolveRule = (hostname, config = {}) => {
   return bestKey ? { ...base, ...domains[bestKey] } : base;
 };
 
+const GOOGLE_DOCS_APPS = new Set([
+  "document",
+  "spreadsheets",
+  "presentation",
+  "forms",
+  "drawings",
+]);
+
+const GOOGLE_DOCS_VIEW_MODES = new Set([
+  "",
+  "edit",
+  "view",
+  "preview",
+  "present",
+  "mobilebasic",
+  "htmlview",
+  "htmlpresent",
+  "pub",
+  "pubhtml",
+  "pubembed",
+  "viewform",
+]);
+
+export const parseGoogleDocsPath = (pathname) => {
+  let parts = pathname.split("/").filter(Boolean);
+
+  if (parts[0] === "a" && parts.length >= 2) {
+    parts = parts.slice(2);
+  }
+
+  const app = parts[0];
+  if (!GOOGLE_DOCS_APPS.has(app)) return null;
+  parts = parts.slice(1);
+
+  if (parts[0] === "u" && /^\d+$/.test(parts[1] ?? "")) {
+    parts = parts.slice(2);
+  }
+
+  if (parts[0] !== "d") return null;
+  parts = parts.slice(1);
+
+  const published = parts[0] === "e";
+  if (published) parts = parts.slice(1);
+
+  const id = parts[0];
+  if (!id) return null;
+
+  const rest = parts.slice(1);
+  if (rest.length > 1) return null;
+
+  const mode = rest[0] ?? "";
+  if (!GOOGLE_DOCS_VIEW_MODES.has(mode)) return null;
+
+  return { app, published, id };
+};
+
+const canonicalPathname = (url) => {
+  if (url.hostname.toLowerCase() === "docs.google.com") {
+    const doc = parseGoogleDocsPath(url.pathname);
+    if (doc) {
+      return doc.published
+        ? `/${doc.app}/d/e/${doc.id}`
+        : `/${doc.app}/d/${doc.id}`;
+    }
+  }
+  return url.pathname;
+};
+
 export const tabKey = (rawUrl, config = {}) => {
   if (!rawUrl) return null;
   let url;
@@ -33,7 +101,7 @@ export const tabKey = (rawUrl, config = {}) => {
   const rule = resolveRule(url.hostname, config);
   if (rule.ignore) return null;
 
-  let key = `${url.origin}${url.pathname}`;
+  let key = `${url.origin}${canonicalPathname(url)}`;
 
   if (Array.isArray(rule.includeQuery)) {
     const kept = new URLSearchParams();
