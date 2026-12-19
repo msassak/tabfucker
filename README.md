@@ -17,6 +17,15 @@ cp config.json.tmpl config.json
 3. Load unpacked, navigate to the tabfucker checkout, select
 4. Start fucking tabs
 
+### Upgrading
+
+```
+cd tabfucker
+git pull --ff-only
+```
+
+Then open Chrome extensions and press the reload icon under tabfucker.
+
 ## Features
 
 - Finds and fucks duplicate tabs
