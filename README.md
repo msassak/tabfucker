@@ -2,8 +2,6 @@
 
 # Let's fuck some tabs
 
-## Rationale
-
 Why does tabfucker exist? Why is it so hard to make a duplicate tab detector that doesn't request every single permission in Chrome and include 11,000 useless features? The answer: it isn't. Enter tabfucker. Tabfucker is happy when you have no dupes. He gets angry when he detects a duplicate tab. He allows you to fuck the duplicate tab, or fuck all the duplicate tabs across all of your windows. When he's happy he also lets you group related tabs by domain. Tabfucker is actually a nice guy. Just gets angry sometimes. Tabfucker saves no state and requests only two permissions: tabs and tabGroups, so he can find the tabs that need fucking. You can trust tabfucker because you can read all of the code in 2 minutes and you control when tabfucker is updated. I cannot fucking believe this feature does not exist in Chrome yet, but at least I can use Neon to vibe code it. (ty sergey)
 
 ## Installation
