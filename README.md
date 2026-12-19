@@ -14,7 +14,10 @@ cd tabfucker
 cp config.json.tmpl config.json
 ```
 
-Now open chrome go to chrome://extensions -> Load unpacked -> select tabfucker directory, enjoy.
+1. Open Chrome and go to [chrome://extensions](chrome://extensions)
+2. Enable Developer mode if it isn't enabled
+3. Load unpacked, navigate to the tabfucker checkout, select
+4. Start fucking tabs
 
 ## Features
 
