@@ -43,3 +43,9 @@ Copy `config.json.tmpl` to `config.json`. Top-level keys are `defaults` and `dom
 - `normalizeGoogleDocs` (`bool`, default `true`): normalize `docs.google.com` URLs across account prefixes (`/u/0/`, `/a/<domain>/`) and view/edit suffixes.
 
 Changes to `config.json` take effect immediately.
+
+## License
+
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
+Licensed under [`MITNC-1.0`](LICENSE) (MIT + NO CLAUDE License).
